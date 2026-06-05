@@ -1,0 +1,168 @@
+#include <SPI.h>
+#include <Adafruit_NeoPixel.h>
+
+// --- RGB светодиод ---
+#define LED_PIN 16
+#define NUM_LEDS 1
+Adafruit_NeoPixel pixel(NUM_LEDS, LED_PIN, NEO_GRB + NEO_KHZ800);
+
+// --- Пин CS для датчика IIS3DWB (GP13) ---
+#define SENSOR_CS_PIN 13
+
+// --- Регистры датчика ---
+#define IIS3DWB_WHO_AM_I    0x0F
+#define IIS3DWB_CTRL1_XL    0x10
+#define IIS3DWB_CTRL6_XL    0x15
+#define IIS3DWB_OUTX_L_A    0x28
+#define READ_BIT            0x80
+#define WRITE_BIT           0x00
+
+const float SENSITIVITY_2G = 0.061;  // mg/LSB для ±2g
+float offsetX = 0, offsetY = 0, offsetZ = 0;
+
+// Тайминг теперь в микросекундах
+unsigned long startMicros;                // время старта (setup)
+unsigned long lastSampleMicros = 0;      // время последнего семпла
+const unsigned long sampleIntervalUs = 10000; // 10 мс = 10000 мкс
+const unsigned long recordDurationUs = 7000000; // 7 с = 7 000 000 мкс
+bool isRecording = false;
+unsigned long recordStartUs = 0;         // момент начала записи (мкс)
+
+void setup() {
+  Serial.begin(115200);
+  for (int i = 0; i < 20 && !Serial; i++) delay(100);
+  
+  startMicros = micros();   // запоминаем время запуска
+
+  pixel.begin();
+  pixel.clear();
+  pixel.show();
+
+  // Белая вспышка при старте
+  pixel.setPixelColor(0, pixel.Color(50, 50, 50));
+  pixel.show();
+  delay(200);
+  pixel.clear();
+  pixel.show();
+
+  SPI1.setRX(12);
+  SPI1.setTX(11);
+  SPI1.setSCK(10);
+  pinMode(SENSOR_CS_PIN, OUTPUT);
+  digitalWrite(SENSOR_CS_PIN, HIGH);
+  SPI1.begin();
+
+  if (readSensorRegister(IIS3DWB_WHO_AM_I) != 0x7B) {
+    Serial.println("Ошибка: Датчик не найден!");
+    while (1) {
+      pixel.setPixelColor(0, pixel.Color(128, 0, 0));
+      pixel.show();
+      delay(200);
+      pixel.clear();
+      pixel.show();
+      delay(200);
+    }
+  }
+
+  writeSensorRegister(IIS3DWB_CTRL1_XL, 0xA0);
+  writeSensorRegister(IIS3DWB_CTRL6_XL, 0x00);
+
+  Serial.println("Калибровка... держите датчик неподвижно.");
+  calibrateSensor();
+  Serial.println("Калибровка завершена.");
+
+  Serial.println("Начало записи (7 секунд)...");
+  isRecording = true;
+  recordStartUs = micros();
+  lastSampleMicros = recordStartUs;
+}
+
+void loop() {
+  unsigned long currentMicros = micros();
+
+  // Мигание синим светодиодом (по миллисекундам для простоты)
+  static unsigned long lastBlink = 0;
+  static bool ledState = false;
+  if (millis() - lastBlink >= 1000) {
+    lastBlink = millis();
+    ledState = !ledState;
+    pixel.setPixelColor(0, ledState ? pixel.Color(0, 0, 128) : pixel.Color(0, 0, 0));
+    pixel.show();
+  }
+
+  if (isRecording) {
+    if (currentMicros - recordStartUs >= recordDurationUs) {
+      isRecording = false;
+      Serial.println("---END---");
+      while (1) { /* бесконечное мигание */ }
+    }
+
+    if (currentMicros - lastSampleMicros >= sampleIntervalUs) {
+      lastSampleMicros = currentMicros;
+
+      int16_t rawX = (readSensorRegister(IIS3DWB_OUTX_L_A + 1) << 8) | readSensorRegister(IIS3DWB_OUTX_L_A);
+      int16_t rawY = (readSensorRegister(IIS3DWB_OUTX_L_A + 3) << 8) | readSensorRegister(IIS3DWB_OUTX_L_A + 2);
+      int16_t rawZ = (readSensorRegister(IIS3DWB_OUTX_L_A + 5) << 8) | readSensorRegister(IIS3DWB_OUTX_L_A + 4);
+
+      float gX = (rawX * SENSITIVITY_2G / 1000.0) - offsetX;
+      float gY = (rawY * SENSITIVITY_2G / 1000.0) - offsetY;
+      float gZ = (rawZ * SENSITIVITY_2G / 1000.0) - offsetZ;
+
+      // Вычисление времени в новом формате
+      unsigned long elapsedUs = currentMicros - startMicros;
+      unsigned long h = elapsedUs / 3600000000UL;
+      unsigned long rem1 = elapsedUs % 3600000000UL;
+      unsigned long m = rem1 / 60000000UL;
+      unsigned long rem2 = rem1 % 60000000UL;
+      unsigned long s = rem2 / 1000000UL;
+      unsigned long rem3 = rem2 % 1000000UL;
+      unsigned long ms = rem3 / 1000UL;
+      unsigned long us = rem3 % 1000UL;
+
+      char buf[100];
+      sprintf(buf, "X: %+5.2f Y: %+5.2f Z: %+5.2f G - %02lu:%02lu:%02lu:%03lu:%03lu",
+              gX, gY, gZ, h, m, s, ms, us);
+      Serial.println(buf);
+    }
+  }
+}
+
+// --- Функция калибровки (без изменений) ---
+void calibrateSensor() {
+  const int n = 200;
+  long sumX = 0, sumY = 0, sumZ = 0;
+  for (int i = 0; i < n; i++) {
+    int16_t rx = (readSensorRegister(IIS3DWB_OUTX_L_A + 1) << 8) | readSensorRegister(IIS3DWB_OUTX_L_A);
+    int16_t ry = (readSensorRegister(IIS3DWB_OUTX_L_A + 3) << 8) | readSensorRegister(IIS3DWB_OUTX_L_A + 2);
+    int16_t rz = (readSensorRegister(IIS3DWB_OUTX_L_A + 5) << 8) | readSensorRegister(IIS3DWB_OUTX_L_A + 4);
+    sumX += rx; sumY += ry; sumZ += rz;
+    delay(10);
+  }
+  float avgX = (float)sumX / n;
+  float avgY = (float)sumY / n;
+  float avgZ = (float)sumZ / n;
+  offsetX = avgX * SENSITIVITY_2G / 1000.0;
+  offsetY = avgY * SENSITIVITY_2G / 1000.0;
+  offsetZ = avgZ * SENSITIVITY_2G / 1000.0;
+  offsetZ -= 1.0;
+}
+
+// --- SPI1 хелперы (без изменений) ---
+void writeSensorRegister(uint8_t reg, uint8_t value) {
+  SPI1.beginTransaction(SPISettings(10000000, MSBFIRST, SPI_MODE3));
+  digitalWrite(SENSOR_CS_PIN, LOW);
+  SPI1.transfer(reg & ~READ_BIT);
+  SPI1.transfer(value);
+  digitalWrite(SENSOR_CS_PIN, HIGH);
+  SPI1.endTransaction();
+}
+
+uint8_t readSensorRegister(uint8_t reg) {
+  SPI1.beginTransaction(SPISettings(10000000, MSBFIRST, SPI_MODE3));
+  digitalWrite(SENSOR_CS_PIN, LOW);
+  SPI1.transfer(reg | READ_BIT);
+  uint8_t value = SPI1.transfer(0x00);
+  digitalWrite(SENSOR_CS_PIN, HIGH);
+  SPI1.endTransaction();
+  return value;
+}
