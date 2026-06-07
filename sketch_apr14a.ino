@@ -1,5 +1,15 @@
 #include <SPI.h>
 #include <Adafruit_NeoPixel.h>
+#include <SdFat.h>
+
+// Пины SD-карты (SPI0)
+#define SD_SCK  2
+#define SD_MOSI 3   // DI
+#define SD_MISO 4   // DO
+#define SD_CS   5
+
+SdFs sd;
+FsFile dataFile;
 
 // --- RGB светодиод ---
 #define LED_PIN 16
@@ -67,14 +77,40 @@ void setup() {
   writeSensorRegister(IIS3DWB_CTRL1_XL, 0xA0);
   writeSensorRegister(IIS3DWB_CTRL6_XL, 0x00);
 
+  // Инициализация SD-карты
+  SPI0.setRX(SD_MISO);
+  SPI0.setTX(SD_MOSI);
+  SPI0.setSCK(SD_SCK);
+  if (!sd.begin(SdSpiConfig(SD_CS, SHARED_SPI, SD_SCK_MHZ(16), &SPI0))) {
+    // Ошибка – мигаем красным и уходим в бесконечный цикл
+    while (1) {
+        pixel.setPixelColor(0, pixel.Color(128, 0, 0));
+        pixel.show(); delay(200);
+        pixel.clear(); pixel.show(); delay(200);
+      }
+  }
+  Serial.println("SD-карта готова.");
+
   Serial.println("Калибровка... держите датчик неподвижно.");
   calibrateSensor();
   Serial.println("Калибровка завершена.");
+
+  char filename[32];
+  sprintf(filename, "vibro_%04d%02d%02d_%02d%02d%02d.txt",
+    year(), month(), day(), hour(), minute(), second()); // нужно добавить функции времени (RTC) или просто фиксированное имя
+  dataFile.close();
+  if (!dataFile.open(filename, O_RDWR | O_CREAT | O_TRUNC)) {
+    Serial.println("Не удалось создать файл на SD!");
+    while(1);
+  } 
+  Serial.print("Запись в файл: ");
+  Serial.println(filename);
 
   Serial.println("Начало записи (7 секунд)...");
   isRecording = true;
   recordStartUs = micros();
   lastSampleMicros = recordStartUs;
+
 }
 
 void loop() {
@@ -94,6 +130,9 @@ void loop() {
     if (currentMicros - recordStartUs >= recordDurationUs) {
       isRecording = false;
       Serial.println("---END---");
+      dataFile.println("---END---");
+      dataFile.close();
+      Serial.println("Файл закрыт.");
       while (1) { /* бесконечное мигание */ }
     }
 
@@ -123,6 +162,8 @@ void loop() {
       sprintf(buf, "X: %+5.2f Y: %+5.2f Z: %+5.2f G - %02lu:%02lu:%02lu:%03lu:%03lu",
               gX, gY, gZ, h, m, s, ms, us);
       Serial.println(buf);
+      dataFile.println(buf);
+      dataFile.flush();   // чтобы данные не терялись при сбое питания
     }
   }
 }
