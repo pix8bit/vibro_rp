@@ -83,7 +83,7 @@ void setup() {
 
     delay(500); // Даём время питанию устаканиться
 
-  if (!sd.begin(SdSpiConfig(SD_CS, SHARED_SPI, SD_SCK_MHZ(4), &SPI))) {  // Запуск SD на пониженной скорости: вместо 16 мГц будет 4 мГц 
+  if (!sd.begin(SdSpiConfig(SD_CS, SHARED_SPI, SD_SCK_MHZ(1), &SPI))) {  // Запуск SD на пониженной скорости: вместо 16 мГц будет 4 мГц 
     // Ошибка – мигаем красным и уходим в бесконечный цикл
     while (1) {
         pixel.setPixelColor(0, pixel.Color(128, 0, 0));
