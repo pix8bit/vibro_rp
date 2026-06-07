@@ -83,10 +83,10 @@ void setup() {
 
     delay(500); // Даём время питанию устаканиться
 
-  if (!sd.begin(SdSpiConfig(SD_CS, SHARED_SPI, SD_SCK_MHZ(1), &SPI))) {  // Запуск SD на пониженной скорости: вместо 16 мГц будет 4 мГц 
+  if (!sd.begin(SdSpiConfig(SD_CS, SHARED_SPI, SD_SCK_MHZ(1), &SPI))) {  // Запуск SD на пониженной скорости: вместо 4 мГц будет 1 мГц 
     // Ошибка – мигаем красным и уходим в бесконечный цикл
     while (1) {
-        pixel.setPixelColor(0, pixel.Color(128, 0, 0));
+        pixel.setPixelColor(0, pixel.Color(80, 40, 50)); // теперь мигает КОРИЧНЕВЫМ
         pixel.show(); delay(200);
         pixel.clear(); pixel.show(); delay(200);
       }
@@ -103,7 +103,7 @@ void setup() {
   if (!dataFile.open(filename, O_RDWR | O_CREAT | O_TRUNC)) {
       Serial.println("Не удалось создать файл на SD!");
       while (1) {
-          pixel.setPixelColor(0, pixel.Color(128, 0, 0));
+          pixel.setPixelColor(0, pixel.Color(138, 43, 226)); // теперь мигает ФИОЛЕТОВЫМ
           pixel.show(); delay(200);
           pixel.clear(); pixel.show(); delay(200);
         }  
