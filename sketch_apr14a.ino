@@ -1,15 +1,14 @@
 #include <SPI.h>
 #include <Adafruit_NeoPixel.h>
 #include <SdFat.h>
+SdFs sd;
+FsFile dataFile;
 
 // Пины SD-карты (SPI0)
 #define SD_SCK  2
 #define SD_MOSI 3   // DI
 #define SD_MISO 4   // DO
 #define SD_CS   5
-
-SdFs sd;
-FsFile dataFile;
 
 // --- RGB светодиод ---
 #define LED_PIN 16
@@ -78,10 +77,10 @@ void setup() {
   writeSensorRegister(IIS3DWB_CTRL6_XL, 0x00);
 
   // Инициализация SD-карты
-  SPI0.setRX(SD_MISO);
-  SPI0.setTX(SD_MOSI);
-  SPI0.setSCK(SD_SCK);
-  if (!sd.begin(SdSpiConfig(SD_CS, SHARED_SPI, SD_SCK_MHZ(16), &SPI0))) {
+  SPI.setRX(SD_MISO);
+  SPI.setTX(SD_MOSI);
+  SPI.setSCK(SD_SCK);
+  if (!sd.begin(SdSpiConfig(SD_CS, SHARED_SPI, SD_SCK_MHZ(16), &SPI))) {
     // Ошибка – мигаем красным и уходим в бесконечный цикл
     while (1) {
         pixel.setPixelColor(0, pixel.Color(128, 0, 0));
@@ -97,7 +96,7 @@ void setup() {
 
   char filename[32];
   sprintf(filename, "vibro_%04d%02d%02d_%02d%02d%02d.txt",
-    year(), month(), day(), hour(), minute(), second()); // нужно добавить функции времени (RTC) или просто фиксированное имя
+    char filename[] = "vibro_log.txt"; // теперь просто фиксированное имя
   dataFile.close();
   if (!dataFile.open(filename, O_RDWR | O_CREAT | O_TRUNC)) {
     Serial.println("Не удалось создать файл на SD!");
