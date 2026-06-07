@@ -94,14 +94,17 @@ void setup() {
   calibrateSensor();
   Serial.println("Калибровка завершена.");
 
-  char filename[32];
-  sprintf(filename, "vibro_%04d%02d%02d_%02d%02d%02d.txt",
-    char filename[] = "vibro_log.txt"; // теперь просто фиксированное имя
+  // Создание файла на SD
+  char filename[] = "vibro_log.txt";  // Теперь файл просто с фиксированным временем без RTC
   dataFile.close();
   if (!dataFile.open(filename, O_RDWR | O_CREAT | O_TRUNC)) {
-    Serial.println("Не удалось создать файл на SD!");
-    while(1);
-  } 
+      Serial.println("Не удалось создать файл на SD!");
+      while (1) {
+          pixel.setPixelColor(0, pixel.Color(128, 0, 0));
+          pixel.show(); delay(200);
+          pixel.clear(); pixel.show(); delay(200);
+        }  
+  }
   Serial.print("Запись в файл: ");
   Serial.println(filename);
 
@@ -132,7 +135,14 @@ void loop() {
       dataFile.println("---END---");
       dataFile.close();
       Serial.println("Файл закрыт.");
-      while (1) { /* бесконечное мигание */ }
+      while (1) {
+      pixel.setPixelColor(0, pixel.Color(50, 250, 50)); // теперь светодиод после записи мигает ЗЕЛЕНЫМ
+      pixel.show();
+      delay(200);
+      pixel.clear();
+      pixel.show();
+      delay(200);
+      }
     }
 
     if (currentMicros - lastSampleMicros >= sampleIntervalUs) {
