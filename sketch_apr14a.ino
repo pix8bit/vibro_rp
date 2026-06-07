@@ -80,7 +80,10 @@ void setup() {
   SPI.setRX(SD_MISO);
   SPI.setTX(SD_MOSI);
   SPI.setSCK(SD_SCK);
-  if (!sd.begin(SdSpiConfig(SD_CS, SHARED_SPI, SD_SCK_MHZ(16), &SPI))) {
+
+    delay(500); // Даём время питанию устаканиться
+
+  if (!sd.begin(SdSpiConfig(SD_CS, SHARED_SPI, SD_SCK_MHZ(4), &SPI))) {  // Запуск SD на пониженной скорости: вместо 16 мГц будет 4 мГц 
     // Ошибка – мигаем красным и уходим в бесконечный цикл
     while (1) {
         pixel.setPixelColor(0, pixel.Color(128, 0, 0));
@@ -131,17 +134,13 @@ void loop() {
   if (isRecording) {
     if (currentMicros - recordStartUs >= recordDurationUs) {
       isRecording = false;
-      Serial.println("---END---");
-      dataFile.println("---END---");
-      dataFile.close();
+      Serial.println("---END---"); // убрал --END-- из самого файла, оставил только в мониторе порта
+      dataFile.close(); 
       Serial.println("Файл закрыт.");
+      pixel.setPixelColor(0, pixel.Color(50, 250, 50)); // постоянное свечение ЗЕЛЕНЫМ, вместо мигания
+      pixel.show();
       while (1) {
-      pixel.setPixelColor(0, pixel.Color(50, 250, 50)); // теперь светодиод после записи мигает ЗЕЛЕНЫМ
-      pixel.show();
-      delay(200);
-      pixel.clear();
-      pixel.show();
-      delay(200);
+        // бесконечный цикл, ничего не делает. процессор можно оставить в покое, но для надёжности пусть крутится
       }
     }
 
